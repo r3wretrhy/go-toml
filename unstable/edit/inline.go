@@ -311,9 +311,64 @@ func (d *Document) containerInsert(ns span, elems []span, text []byte) splice {
 	return splice{span{e, e}, append([]byte(", "), text...)}
 }
 
+func isHorizSpace(b []byte) bool {
+	for _, c := range b {
+		if c != ' ' && c != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+// elemOwnLineSpan returns the full-line span of elems[k] (including its
+// indentation, trailing comma, trailing comment, and line ending) when the
+// element occupies its own line(s) inside ns, separate from the container
+// brackets and sibling elements.
+func (d *Document) elemOwnLineSpan(ns span, elems []span, k int) (span, bool) {
+	ls := d.lineStart(elems[k].start)
+	if ls < ns.start+1 || !isHorizSpace(d.data[ls:elems[k].start]) {
+		return span{}, false
+	}
+	if k > 0 && ls <= elems[k-1].end {
+		return span{}, false
+	}
+	i := elems[k].end
+	for i < ns.end-1 && (d.data[i] == ' ' || d.data[i] == '\t') {
+		i++
+	}
+	if i < ns.end-1 && d.data[i] == ',' {
+		i++
+		for i < ns.end-1 && (d.data[i] == ' ' || d.data[i] == '\t') {
+			i++
+		}
+	}
+	var le int
+	switch {
+	case i < ns.end-1 && d.data[i] == '#':
+		le = d.lineEnd(i)
+	case i < ns.end-1 && d.data[i] == '\n':
+		le = i + 1
+	case i+1 < ns.end-1 && d.data[i] == '\r' && d.data[i+1] == '\n':
+		le = i + 2
+	default:
+		return span{}, false
+	}
+	if le > ns.end-1 {
+		return span{}, false
+	}
+	if k < len(elems)-1 && le > elems[k+1].start {
+		return span{}, false
+	}
+	return span{ls, le}, true
+}
+
 // containerDelete builds the splice removing element k of the inline
-// container at ns, keeping the separating commas balanced.
+// container at ns, keeping the separating commas balanced and preserving
+// comments attached to sibling elements.
 func (d *Document) containerDelete(ns span, elems []span, k int) splice {
+	if s, ok := d.elemOwnLineSpan(ns, elems, k); ok {
+		return splice{span: s}
+	}
 	var s span
 	switch {
 	case len(elems) == 1:
@@ -321,11 +376,31 @@ func (d *Document) containerDelete(ns span, elems []span, k int) splice {
 	case k < len(elems)-1:
 		return splice{span: span{elems[k].start, elems[k+1].start}}
 	default:
-		s = span{elems[k-1].end, elems[k].end}
+		ls := d.lineStart(elems[k].start)
+		if ls >= ns.start+1 && ls > elems[k-1].end && isHorizSpace(d.data[ls:elems[k].start]) {
+			s = span{ls, elems[k].end}
+		} else {
+			s = span{elems[k-1].end, elems[k].end}
+		}
 	}
 	// Absorb the trailing comma, if any.
 	if p := d.skipInlineTrivia(s.end, false); p < len(d.data) && d.data[p] == ',' {
 		s.end = p + 1
+	}
+	if len(elems) == 1 {
+		i := s.end
+		for i < ns.end-1 && (d.data[i] == ' ' || d.data[i] == '\t') {
+			i++
+		}
+		if i < ns.end-1 && d.data[i] == '#' {
+			le := d.lineEnd(i)
+			if le <= ns.end-1 {
+				for le > i && (d.data[le-1] == '\n' || d.data[le-1] == '\r') {
+					le--
+				}
+				s.end = le
+			}
+		}
 	}
 	return splice{span: s}
 }
