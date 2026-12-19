@@ -323,6 +323,48 @@ func TestDeleteInline(t *testing.T) {
 			want: "arr = [\n  2,\n]\n",
 		},
 		{
+			name: "last element of multi-line array preserves sibling comment",
+			doc:  "arr = [\n  1, # one\n  2, # two\n]\n",
+			key:  []string{"arr", "1"},
+			want: "arr = [\n  1, # one\n]\n",
+		},
+		{
+			name: "last element of multi-line array without trailing comma",
+			doc:  "arr = [\n  1, # one\n  2 # two\n]\n",
+			key:  []string{"arr", "1"},
+			want: "arr = [\n  1, # one\n]\n",
+		},
+		{
+			name: "last element sharing line with closing bracket preserves sibling comment",
+			doc:  "arr = [\n  1, # one\n  2]\n",
+			key:  []string{"arr", "1"},
+			want: "arr = [\n  1, # one\n]\n",
+		},
+		{
+			name: "first element of multi-line array preserves next element leading comment",
+			doc:  "arr = [\n  1,\n  # comment on two\n  2,\n]\n",
+			key:  []string{"arr", "0"},
+			want: "arr = [\n  # comment on two\n  2,\n]\n",
+		},
+		{
+			name: "only element of multi-line array removes its trailing comment",
+			doc:  "arr = [\n  1, # one\n]\n",
+			key:  []string{"arr", "0"},
+			want: "arr = [\n]\n",
+		},
+		{
+			name: "only element sharing line with opening bracket removes trailing comment",
+			doc:  "arr = [1, # one\n]\n",
+			key:  []string{"arr", "0"},
+			want: "arr = [\n]\n",
+		},
+		{
+			name: "last key of multi-line inline table preserves sibling comment",
+			doc:  "t = {\n  a = 1, # one\n  b = 2, # two\n}\n",
+			key:  []string{"t", "b"},
+			want: "t = {\n  a = 1, # one\n}\n",
+		},
+		{
 			name: "inline table element of array",
 			doc:  "pts = [{x = 1}, {x = 2}]\n",
 			key:  []string{"pts", "0"},
