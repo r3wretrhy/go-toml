@@ -6132,3 +6132,59 @@ func TestIssue1109_TextUnmarshalerDateTimeKinds(t *testing.T) {
 		assert.Equal(t, time.Date(2021, 3, 30, 0, 0, 0, 0, time.Local), x.V)
 	})
 }
+
+func TestDisallowUnknownFieldsInlineTableKeys(t *testing.T) {
+	type Inner struct {
+		Known int
+	}
+	type Outer struct {
+		Inner *Inner
+		Items []Inner
+	}
+	type Doc struct {
+		Outer Outer
+	}
+
+	cases := []struct {
+		name string
+		src  string
+		want toml.Key
+	}{
+		{
+			name: "inline_table_under_table",
+			src:  "[outer]\ninner = { unknown = 1 }\n",
+			want: toml.Key{"outer", "inner", "unknown"},
+		},
+		{
+			name: "dotted_key_inline_table",
+			src:  "outer.inner = { unknown = 1 }\n",
+			want: toml.Key{"outer", "inner", "unknown"},
+		},
+		{
+			name: "nested_inline_table",
+			src:  "outer = { inner = { unknown = 1 } }\n",
+			want: toml.Key{"outer", "inner", "unknown"},
+		},
+		{
+			name: "array_of_inline_tables",
+			src:  "[outer]\nitems = [{ unknown = 1 }]\n",
+			want: toml.Key{"outer", "items", "unknown"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc Doc
+			d := toml.NewDecoder(strings.NewReader(tc.src))
+			d.DisallowUnknownFields()
+			err := d.Decode(&doc)
+
+			var serr *toml.StrictMissingError
+			if !errors.As(err, &serr) {
+				t.Fatalf("expected *toml.StrictMissingError, got %v (%T)", err, err)
+			}
+			assert.Equal(t, 1, len(serr.Errors))
+			assert.Equal(t, tc.want, serr.Errors[0].Key())
+		})
+	}
+}

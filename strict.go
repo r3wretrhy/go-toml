@@ -38,6 +38,23 @@ func (s *strict) EnterTable(node *unstable.Node) {
 	s.key.UpdateTable(node)
 }
 
+// Push records the key of node while descending into a composite value
+// (inline table or array).
+func (s *strict) Push(node *unstable.Node) {
+	if !s.Enabled || node == nil {
+		return
+	}
+	s.key.Push(node)
+}
+
+// Pop removes the key pushed by the matching Push call.
+func (s *strict) Pop(node *unstable.Node) {
+	if !s.Enabled || node == nil {
+		return
+	}
+	s.key.Pop(node)
+}
+
 // MissingTable is called when a table is present in the document but has no
 // corresponding field in the target.
 func (s *strict) MissingTable(node *unstable.Node) {
