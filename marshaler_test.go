@@ -3256,3 +3256,55 @@ func TestMarshalTextMarshalerInvalidUTF8(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, utf8.ValidString(back["k"]), "round-tripped value must be valid UTF-8, got %q", back["k"])
 }
+
+func TestMarshalPointerTemporalValues(t *testing.T) {
+	ts := time.Date(2026, 12, 20, 10, 20, 30, 0, time.UTC)
+	ld := toml.LocalDate{Year: 2026, Month: 12, Day: 20}
+	lt := toml.LocalTime{Hour: 10, Minute: 20, Second: 30}
+	ldt := toml.LocalDateTime{LocalDate: ld, LocalTime: lt}
+
+	type doc struct {
+		T   *time.Time
+		LD  *toml.LocalDate
+		LT  *toml.LocalTime
+		LDT *toml.LocalDateTime
+		Arr []*time.Time
+	}
+
+	b, err := toml.Marshal(doc{
+		T:   &ts,
+		LD:  &ld,
+		LT:  &lt,
+		LDT: &ldt,
+		Arr: []*time.Time{&ts},
+	})
+	assert.NoError(t, err)
+
+	expected := "T = 2026-12-20T10:20:30Z\n" +
+		"LD = 2026-12-20\n" +
+		"LT = 10:20:30\n" +
+		"LDT = 2026-12-20T10:20:30\n" +
+		"Arr = [2026-12-20T10:20:30Z]\n"
+	assert.Equal(t, expected, string(b))
+
+	// Invalid pointed-to temporal values must still fail validation.
+	badDate := toml.LocalDate{Year: 2026, Month: 13, Day: 1}
+	_, err = toml.Marshal(struct{ D *toml.LocalDate }{D: &badDate})
+	assert.Error(t, err)
+}
+
+func TestMarshalNilPointerTextMarshalerInSlice(t *testing.T) {
+	// Nil *time.Time in a slice encodes as zero time without panicking.
+	b, err := toml.Marshal(struct{ Times []*time.Time }{Times: []*time.Time{nil}})
+	assert.NoError(t, err)
+	assert.Equal(t, "Times = [0001-01-01T00:00:00Z]\n", string(b))
+
+	// Nil pointer-receiver TextMarshaler in a slice encodes its zero value without panicking.
+	b, err = toml.Marshal(struct{ Vals []*customTextMarshaler }{Vals: []*customTextMarshaler{nil, {value: 2}}})
+	assert.NoError(t, err)
+	assert.Equal(t, "Vals = ['::0', '::2']\n", string(b))
+
+	// Nil *LocalDate in a slice hits validation on the zero LocalDate instead of panicking.
+	_, err = toml.Marshal(struct{ Dates []*toml.LocalDate }{Dates: []*toml.LocalDate{nil}})
+	assert.Error(t, err)
+}
