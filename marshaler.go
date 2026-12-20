@@ -1514,6 +1514,26 @@ func validateTime(t time.Time) error {
 
 // appendValue emits a TOML value.
 func (e *encoderState) appendValue(b []byte, v reflect.Value, opts valueOptions, indent int) ([]byte, error) {
+	for {
+		switch v.Kind() {
+		case reflect.Ptr:
+			if v.IsNil() {
+				// nil pointers are encoded as the zero value of their element
+				// type.
+				v = reflect.Zero(v.Type().Elem())
+			} else {
+				v = v.Elem()
+			}
+		case reflect.Interface:
+			if v.IsNil() {
+				return nil, errors.New("toml: cannot encode a nil interface")
+			}
+			v = v.Elem()
+		default:
+			goto resolved
+		}
+	}
+resolved:
 	t := v.Type()
 
 	// Special types take precedence over their kind.
@@ -1571,18 +1591,6 @@ func (e *encoderState) appendValue(b []byte, v reflect.Value, opts valueOptions,
 	}
 
 	switch v.Kind() {
-	case reflect.Ptr:
-		if v.IsNil() {
-			// nil pointers are encoded as the zero value of their element
-			// type.
-			return e.appendValue(b, reflect.Zero(t.Elem()), opts, indent)
-		}
-		return e.appendValue(b, v.Elem(), opts, indent)
-	case reflect.Interface:
-		if v.IsNil() {
-			return nil, errors.New("toml: cannot encode a nil interface")
-		}
-		return e.appendValue(b, v.Elem(), opts, indent)
 	case reflect.String:
 		s := v.String()
 		// The "multiline" option only takes effect when the string actually
