@@ -1174,6 +1174,43 @@ S = 'foo'
   S = 'foo'
 `,
 		},
+
+		{
+			desc: "table with only commented sub-table keeps its header",
+			v: struct {
+				A struct {
+					B D `commented:"true"`
+				}
+			}{
+				A: struct {
+					B D `commented:"true"`
+				}{B: D{S: "foo"}},
+			},
+			expected: `[A]
+# [A.B]
+# S = 'foo'
+`,
+		},
+		{
+			desc: "table with commented and uncommented sub-tables omits its header",
+			v: struct {
+				A struct {
+					B D `commented:"true"`
+					C D
+				}
+			}{
+				A: struct {
+					B D `commented:"true"`
+					C D
+				}{B: D{S: "foo"}, C: D{S: "bar"}},
+			},
+			expected: `# [A.B]
+# S = 'foo'
+
+[A.C]
+S = 'bar'
+`,
+		},
 	}
 
 	for _, e := range examples {
@@ -3256,3 +3293,4 @@ func TestMarshalTextMarshalerInvalidUTF8(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, utf8.ValidString(back["k"]), "round-tripped value must be valid UTF-8, got %q", back["k"])
 }
+

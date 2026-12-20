@@ -773,7 +773,7 @@ func (e *encoderState) encodeTableEntries(entries []entry, commented bool, inden
 					return err
 				}
 			}
-			if e.onlySubTables(subEntries) {
+			if e.onlySubTables(subEntries, entCommented) {
 				// The table has no key-value of its own and at least one
 				// sub-table: emitting the sub-tables implicitly defines it,
 				// so its header can be omitted. Its children take its place
@@ -801,10 +801,11 @@ func (e *encoderState) encodeTableEntries(entries []entry, commented bool, inden
 // and nothing else. A table made only of sub-tables is a "super-table": every
 // one of its entries emits a header that implicitly defines it, so its own
 // header carries no information.
-func (e *encoderState) onlySubTables(entries []entry) bool {
+func (e *encoderState) onlySubTables(entries []entry, parentCommented bool) bool {
 	if len(entries) == 0 {
 		return false
 	}
+	hasLiveSubTable := parentCommented
 	for i := range entries {
 		ent := &entries[i]
 		if ent.options.rawShape != shapeUnknown {
@@ -813,13 +814,19 @@ func (e *encoderState) onlySubTables(entries []entry) bool {
 			if ent.options.rawShape != shapeTable || e.tablesInline || ent.options.inline {
 				return false
 			}
+			if !ent.options.commented {
+				hasLiveSubTable = true
+			}
 			continue
 		}
 		if !e.entryIsTable(ent) {
 			return false
 		}
+		if !ent.options.commented {
+			hasLiveSubTable = true
+		}
 	}
-	return true
+	return hasLiveSubTable
 }
 
 // encodeMarshalerTable emits a table-shaped unstable.Marshaler entry: the
@@ -1857,3 +1864,4 @@ func appendMultilineString(b []byte, s string) []byte {
 func (e *encoderState) appendMultilineString(b []byte, s string) []byte {
 	return appendMultilineString(b, s)
 }
+
